@@ -12,6 +12,11 @@ Turn piano recordings into MIDI — fully offline on your phone.
 - Sheet music view (treble + bass clef, key and tempo detection) rendered offline with [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) (BSD-3-Clause)
 - Playback cursor that follows the MIDI
 
+## Karaoke tab
+- Pick an MP3 → backing MIDI (piano + bass, optional drum beat), with optional vocal reduction for stereo files
+- Paste lyrics and tap-sync each line while the song plays
+- Save / share as a standard karaoke file (.kar)
+
 ## Coming next
 - Phase 3: PDF / MusicXML export and a songbook of saved transcriptions
 

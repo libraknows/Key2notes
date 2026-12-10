@@ -103,10 +103,11 @@ object PostProcess {
         return best
     }
 
-    /** Snaps starts and ends to the nearest 16th note at the given tempo. */
-    fun quantize(notes: List<NoteEvent>, bpm: Double): List<NoteEvent> {
+    private class GridFit(val step: Double, val phase: Double, val rot: Int, val snapped: List<NoteEvent>)
+
+    /** Finds the 16th-note grid phase and where the downbeat (beat 1) falls. */
+    private fun fitGrid(notes: List<NoteEvent>, bpm: Double): GridFit {
         val step = 60.0 / bpm / 4
-        // Best phase for the 16th grid.
         var bestPhase = 0.0
         var bestErr = Double.MAX_VALUE
         for (p in 0 until 16) {
@@ -126,8 +127,7 @@ object PostProcess {
             if (e < s + step) e = s + step
             n.copy(startSec = s, endSec = e)
         }
-        // Find where the downbeat is: try every 16th offset in a 4/4 bar and pick the one
-        // that puts long / chordal notes on strong beats.
+        // Try every 16th offset in a 4/4 bar; pick the one putting long/chordal notes on strong beats.
         val beatWeight = DoubleArray(16) { i ->
             when {
                 i == 0 -> 3.0
@@ -148,11 +148,27 @@ object PostProcess {
             }
             if (sc > bestScore + 1e-9) { bestScore = sc; bestRot = r }
         }
+        return GridFit(step, bestPhase, bestRot, snapped)
+    }
+
+    /** Real time (seconds, in the original audio) of the first downbeat at or after 0. */
+    fun downbeatTime(notes: List<NoteEvent>, bpm: Double): Double {
+        if (notes.isEmpty()) return 0.0
+        val g = fitGrid(notes, bpm)
+        val bar = g.step * 16
+        val t = g.phase - g.rot * g.step
+        return ((t % bar) + bar) % bar
+    }
+
+    /** Snaps starts and ends to the nearest 16th note at the given tempo, beat 1 at bar starts. */
+    fun quantize(notes: List<NoteEvent>, bpm: Double): List<NoteEvent> {
+        val g = fitGrid(notes, bpm)
+        val step = g.step
         // Rotate, then drop leading silence in whole bars and avoid negative times.
         val bar = step * 16
-        val firstStart = snapped.minOf { it.startSec } + bestRot * step
-        val shift = bestRot * step - floor(firstStart / bar) * bar
-        return snapped.map { it.copy(startSec = it.startSec + shift, endSec = it.endSec + shift) }
+        val firstStart = g.snapped.minOf { it.startSec } + g.rot * step
+        val shift = g.rot * step - floor(firstStart / bar) * bar
+        return g.snapped.map { it.copy(startSec = it.startSec + shift, endSec = it.endSec + shift) }
             .distinctBy { it.pitch to (it.startSec / step).roundToInt() }
             .sortedWith(compareBy({ it.startSec }, { it.pitch }))
     }

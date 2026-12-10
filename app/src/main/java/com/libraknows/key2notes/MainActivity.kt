@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private var busy = false
 
     private var resultFile: File? = null
+    private lateinit var karaoke: KaraokeController
     private var sheetFile: File? = null
     private var sheetBpm = 120.0
     private var sheetOffset = 0.0
@@ -75,6 +76,16 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         b = ActivityMainBinding.inflate(layoutInflater)
         setContentView(b.root)
+
+        karaoke = KaraokeController(this, b.karaoke, ::engineFor)
+        b.bottomNav.setOnItemSelectedListener { item ->
+            stopPlayback()
+            karaoke.stopAll()
+            val isKaraoke = item.itemId == R.id.nav_karaoke
+            b.pianoPage.visibility = if (isKaraoke) View.GONE else View.VISIBLE
+            b.karaoke.root.visibility = if (isKaraoke) View.VISIBLE else View.GONE
+            true
+        }
 
         b.btnRecord.setOnClickListener {
             if (recorder?.isRecording == true) stopRecording()
@@ -116,6 +127,7 @@ class MainActivity : AppCompatActivity() {
             .apply()
     }
 
+    @Synchronized
     private fun engineFor(type: EngineType): Engine = engines.getOrPut(type) {
         when (type) {
             EngineType.PIANO -> OnsetsFramesEngine(this)
@@ -358,6 +370,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         stopPlayback()
+        if (::karaoke.isInitialized) karaoke.stopAll()
     }
 
     override fun onDestroy() {
