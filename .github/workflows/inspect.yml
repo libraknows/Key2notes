@@ -1,0 +1,14 @@
+name: Inspect models
+on: workflow_dispatch
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -q tensorflow-cpu==2.15.1 "numpy<2"
+      - run: |
+          curl -fL -o oaf.tflite https://storage.googleapis.com/magentadata/models/onsets_frames_transcription/tflite/onsets_frames_wavinput.tflite
+          ls -la oaf.tflite
+          python tools/inspect_models.py
