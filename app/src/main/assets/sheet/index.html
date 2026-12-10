@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #ffffff; }
+  #osmd { padding: 4px 0 120px 0; }
+  #msg { font: 15px sans-serif; color: #555; padding: 24px; text-align: center; }
+</style>
+<script src="opensheetmusicdisplay.min.js"></script>
+</head>
+<body>
+<div id="msg">Inihahanda ang sheet music…</div>
+<div id="osmd"></div>
+<script>
+  // Data comes from the Android app (window.Android), or from a test harness (window.TEST).
+  const host = window.Android || window.TEST;
+  let osmd = null;
+  let stamps = [];     // cursor position -> time in whole notes
+  let cursorIndex = 0;
+  let bpm = 120, offsetSec = 0;
+
+  function log(m) { try { host.log(String(m)); } catch (e) { console.log(m); } }
+
+  async function start() {
+    try {
+      bpm = Number(host.getBpm());
+      offsetSec = Number(host.getOffset());
+      osmd = new opensheetmusicdisplay.OpenSheetMusicDisplay("osmd", {
+        backend: "svg",
+        autoResize: true,
+        drawTitle: true,
+        drawComposer: false,
+        drawPartNames: false,
+        drawMetronomeMarks: true,
+        autoBeam: true,
+        followCursor: true,
+        cursorsOptions: [{ type: 0, color: "#5B4BDB", alpha: 0.35, follow: true }],
+      });
+      osmd.setLogLevel("warn");
+      await osmd.load(host.getXml());
+      osmd.zoom = Number(host.getZoom ? host.getZoom() : 1) || 1;
+      osmd.render();
+      document.getElementById("msg").style.display = "none";
+      indexCursor();
+      host.onReady();
+    } catch (e) {
+      document.getElementById("msg").textContent = "Hindi maipakita ang sheet music: " + e;
+      log("ERROR " + e + " " + (e.stack || ""));
+    }
+  }
+
+  // Walk the cursor once to learn the time of every step.
+  function indexCursor() {
+    const c = osmd.cursor;
+    c.show();
+    c.reset();
+    stamps = [];
+    let guard = 0;
+    while (!c.iterator.EndReached && guard++ < 100000) {
+      stamps.push(c.iterator.currentTimeStamp.RealValue);
+      c.next();
+    }
+    c.reset();
+    cursorIndex = 0;
+    c.hide();
+  }
+
+  // Called by the app during playback with the current position in seconds.
+  function seek(sec) {
+    if (!osmd || stamps.length === 0) return;
+    const c = osmd.cursor;
+    const whole = (sec - offsetSec) * bpm / 60 / 4;
+    let target = 0;
+    while (target + 1 < stamps.length && stamps[target + 1] <= whole + 1e-6) target++;
+    if (target < cursorIndex) { c.reset(); cursorIndex = 0; }
+    if (c.hidden) c.show();
+    while (cursorIndex < target) { c.next(); cursorIndex++; }
+  }
+
+  function stopCursor() {
+    if (!osmd) return;
+    osmd.cursor.reset(); cursorIndex = 0; osmd.cursor.hide();
+    window.scrollTo(0, 0);
+  }
+
+  function setZoom(z) {
+    if (!osmd) return;
+    osmd.zoom = z; osmd.render();
+    if (cursorIndex > 0) { const i = cursorIndex; osmd.cursor.reset(); cursorIndex = 0; for (let k = 0; k < i; k++) { osmd.cursor.next(); cursorIndex++; } }
+  }
+
+  window.addEventListener("load", start);
+</script>
+</body>
+</html>

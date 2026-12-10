@@ -7,3 +7,5 @@ local.properties
 # Downloaded by the build workflow
 app/src/main/assets/nmp.tflite
 app/src/main/assets/onsets_frames_wavinput.tflite
+app/src/main/assets/sheet/opensheetmusicdisplay.min.js
+node_modules/

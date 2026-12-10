@@ -126,10 +126,32 @@ object PostProcess {
             if (e < s + step) e = s + step
             n.copy(startSec = s, endSec = e)
         }
-        // Drop leading silence in whole bars (4/4) and avoid negative times.
+        // Find where the downbeat is: try every 16th offset in a 4/4 bar and pick the one
+        // that puts long / chordal notes on strong beats.
+        val beatWeight = DoubleArray(16) { i ->
+            when {
+                i == 0 -> 3.0
+                i == 8 -> 2.0
+                i % 4 == 0 -> 1.5
+                i % 2 == 0 -> 0.5
+                else -> 0.0
+            }
+        }
+        var bestRot = 0
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (r in 0 until 16) {
+            var sc = 0.0
+            for (n in snapped) {
+                val u = Math.round(n.startSec / step).toInt() + r
+                val w = ((n.endSec - n.startSec) / step).coerceAtMost(8.0)
+                sc += beatWeight[((u % 16) + 16) % 16] * w
+            }
+            if (sc > bestScore + 1e-9) { bestScore = sc; bestRot = r }
+        }
+        // Rotate, then drop leading silence in whole bars and avoid negative times.
         val bar = step * 16
-        val firstStart = snapped.minOf { it.startSec }
-        val shift = -floor(firstStart / bar) * bar
+        val firstStart = snapped.minOf { it.startSec } + bestRot * step
+        val shift = bestRot * step - floor(firstStart / bar) * bar
         return snapped.map { it.copy(startSec = it.startSec + shift, endSec = it.endSec + shift) }
             .distinctBy { it.pitch to (it.startSec / step).roundToInt() }
             .sortedWith(compareBy({ it.startSec }, { it.pitch }))
