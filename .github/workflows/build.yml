@@ -19,11 +19,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download Basic Pitch model (Spotify, Apache 2.0)
+      - name: Download models (Spotify Basic Pitch + Magenta Onsets and Frames, Apache 2.0)
         run: |
           mkdir -p app/src/main/assets
           curl -fL --retry 3 -o app/src/main/assets/nmp.tflite \
             https://raw.githubusercontent.com/spotify/basic-pitch/main/basic_pitch/saved_models/icassp_2022/nmp.tflite
+          curl -fL --retry 3 -o app/src/main/assets/onsets_frames_wavinput.tflite \
+            https://storage.googleapis.com/magentadata/models/onsets_frames_transcription/tflite/onsets_frames_wavinput.tflite
           ls -la app/src/main/assets
 
       - uses: gradle/actions/setup-gradle@v4

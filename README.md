@@ -4,7 +4,8 @@ Turn piano recordings into MIDI — fully offline on your phone.
 
 ## Phase 1 (current)
 - Record piano with the mic, or import an audio file (mp3, wav, m4a, …)
-- On-device transcription with Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) model (Apache 2.0)
+- Two on-device models: Google Magenta's Onsets and Frames piano model (default, cleaner for piano) and Spotify's [Basic Pitch](https://github.com/spotify/basic-pitch) (both Apache 2.0)
+- Sensitivity slider, overtone "ghost note" removal, and optional beat snapping (tempo detection + 16th-note quantize)
 - Play the MIDI, share it, or save it to your phone
 
 ## Coming next

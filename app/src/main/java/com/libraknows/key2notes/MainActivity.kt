@@ -20,9 +20,13 @@ import com.libraknows.key2notes.audio.Recorder
 import com.libraknows.key2notes.audio.Resampler
 import com.libraknows.key2notes.databinding.ActivityMainBinding
 import com.libraknows.key2notes.midi.MidiWriter
-import com.libraknows.key2notes.transcribe.BasicPitch
+import com.libraknows.key2notes.transcribe.BasicPitchEngine
+import com.libraknows.key2notes.transcribe.Engine
+import com.libraknows.key2notes.transcribe.EngineType
 import com.libraknows.key2notes.transcribe.NoteEvent
-import com.libraknows.key2notes.transcribe.NoteExtractor
+import com.libraknows.key2notes.transcribe.OnsetsFramesEngine
+import com.libraknows.key2notes.transcribe.PostProcess
+import com.libraknows.key2notes.transcribe.TranscribeSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,7 +39,10 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var b: ActivityMainBinding
     private var recorder: Recorder? = null
-    private var basicPitch: BasicPitch? = null
+    private val engines = HashMap<EngineType, Engine>()
+    private var lastAudio: Pair<FloatArray, Int>? = null
+    private var lastName = ""
+    private val prefs by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
     private var player: MediaPlayer? = null
     private var busy = false
 
@@ -73,8 +80,41 @@ class MainActivity : AppCompatActivity() {
         b.btnPlay.setOnClickListener { togglePlay() }
         b.btnShare.setOnClickListener { shareMidi() }
         b.btnSave.setOnClickListener { resultFile?.let { saveMidi.launch(it.name) } }
+        b.btnRedo.setOnClickListener {
+            val audio = lastAudio ?: return@setOnClickListener
+            lifecycleScope.launch { transcribe(lastName) { audio } }
+        }
+
+        // Settings (remembered between app launches)
+        val engine = runCatching { EngineType.valueOf(prefs.getString("engine", null) ?: "") }.getOrDefault(EngineType.PIANO)
+        b.engineGroup.check(if (engine == EngineType.PIANO) R.id.btnEnginePiano else R.id.btnEngineBasic)
+        b.sliderSensitivity.value = prefs.getFloat("sensitivity", 0.5f)
+        b.switchQuantize.isChecked = prefs.getBoolean("quantize", true)
+        b.engineGroup.addOnButtonCheckedListener { _, _, _ -> saveSettings() }
+        b.sliderSensitivity.addOnChangeListener { _, _, _ -> saveSettings() }
+        b.switchQuantize.setOnCheckedChangeListener { _, _ -> saveSettings() }
 
         setIdle()
+    }
+
+    private fun selectedEngine() =
+        if (b.engineGroup.checkedButtonId == R.id.btnEngineBasic) EngineType.BASIC_PITCH else EngineType.PIANO
+
+    private fun currentSettings() = TranscribeSettings(b.sliderSensitivity.value, b.switchQuantize.isChecked)
+
+    private fun saveSettings() {
+        prefs.edit()
+            .putString("engine", selectedEngine().name)
+            .putFloat("sensitivity", b.sliderSensitivity.value)
+            .putBoolean("quantize", b.switchQuantize.isChecked)
+            .apply()
+    }
+
+    private fun engineFor(type: EngineType): Engine = engines.getOrPut(type) {
+        when (type) {
+            EngineType.PIANO -> OnsetsFramesEngine(this)
+            EngineType.BASIC_PITCH -> BasicPitchEngine(this)
+        }
     }
 
     // ---------- Recording ----------
@@ -143,28 +183,35 @@ class MainActivity : AppCompatActivity() {
         busy = true
         stopPlayback()
         setBusyUi(true)
+        val type = selectedEngine()
+        val settings = currentSettings()
         try {
-            val (notes, seconds) = withContext(Dispatchers.Default) {
+            val (result, seconds) = withContext(Dispatchers.Default) {
                 val (raw, rate) = load()
+                lastAudio = raw to rate
+                lastName = name
+
+                stage(getString(R.string.stage_loading_model))
+                val engine = engineFor(type)
+
                 stage(getString(R.string.stage_resample))
-                val audio = Resampler.resample(raw, rate, NoteExtractor.SAMPLE_RATE) { p -> progress(p) }
+                val audio = Resampler.resample(raw, rate, engine.sampleRate) { p -> progress(p) }
 
                 stage(getString(R.string.stage_model))
-                val bp = basicPitch ?: BasicPitch(this@MainActivity).also { basicPitch = it }
-                val out = bp.predict(audio) { p -> progress(p) }
+                val notes = engine.transcribe(audio, settings.sensitivity) { p -> progress(p) }
 
                 stage(getString(R.string.stage_notes))
                 progress(1f)
-                val notes = NoteExtractor.extract(out.notes, out.onsets)
-                notes to audio.size.toDouble() / NoteExtractor.SAMPLE_RATE
+                PostProcess.clean(notes, settings, engine.amplitudeIsConfidence) to
+                    audio.size.toDouble() / engine.sampleRate
             }
 
             val file = withContext(Dispatchers.IO) {
                 val dir = File(filesDir, "midi").apply { mkdirs() }
-                File(dir, safeName(name) + ".mid").apply { writeBytes(MidiWriter.write(notes)) }
+                File(dir, safeName(name) + ".mid").apply { writeBytes(MidiWriter.write(result.notes, result.bpm)) }
             }
             resultFile = file
-            showResult(name, notes, seconds)
+            showResult(name, result.notes, seconds, if (settings.quantize) result.bpm else null)
         } catch (e: Throwable) {
             setIdle()
             b.txtStatus.text = getString(R.string.error_prefix) + " " + (e.message ?: e.javaClass.simpleName)
@@ -185,7 +232,7 @@ class MainActivity : AppCompatActivity() {
 
     // ---------- Result ----------
 
-    private fun showResult(name: String, notes: List<NoteEvent>, seconds: Double) {
+    private fun showResult(name: String, notes: List<NoteEvent>, seconds: Double, bpm: Double?) {
         b.resultCard.visibility = View.VISIBLE
         b.txtResultTitle.text = name
         if (notes.isEmpty()) {
@@ -195,7 +242,7 @@ class MainActivity : AppCompatActivity() {
             val hi = notes.maxOf { it.pitch }
             b.txtResultInfo.text = getString(
                 R.string.result_info, notes.size, formatTime(seconds), noteName(lo), noteName(hi),
-            )
+            ) + (if (bpm != null && notes.size >= 4) getString(R.string.result_tempo, Math.round(bpm).toInt()) else "")
         }
         b.txtStatus.text = getString(R.string.done)
         b.btnPlay.isEnabled = notes.isNotEmpty()
@@ -246,6 +293,7 @@ class MainActivity : AppCompatActivity() {
     private fun setBusyUi(isBusy: Boolean) {
         b.btnRecord.isEnabled = !isBusy
         b.btnImport.isEnabled = !isBusy
+        b.btnRedo.isEnabled = !isBusy
         b.progress.visibility = if (isBusy) View.VISIBLE else View.GONE
         if (isBusy) b.resultCard.visibility = View.GONE
         window.apply {
@@ -281,7 +329,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         recorder?.stop()
-        basicPitch?.close()
+        engines.values.forEach { runCatching { it.close() } }
         super.onDestroy()
     }
 }

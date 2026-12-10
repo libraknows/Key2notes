@@ -7,16 +7,16 @@ import kotlin.math.roundToLong
 /** Writes a Standard MIDI File (type 0, one piano track, 120 BPM). */
 object MidiWriter {
     private const val PPQ = 480
-    private const val TEMPO_US = 500_000 // 120 BPM
-    private const val TICKS_PER_SEC = PPQ * 1_000_000.0 / TEMPO_US // 960
 
     private class Ev(val tick: Long, val isOn: Boolean, val pitch: Int, val vel: Int)
 
-    fun write(notes: List<NoteEvent>): ByteArray {
+    fun write(notes: List<NoteEvent>, bpm: Double = 120.0): ByteArray {
+        val tempoUs = (60_000_000.0 / bpm).toInt()
+        val ticksPerSec = PPQ * bpm / 60.0
         val events = ArrayList<Ev>(notes.size * 2)
         for (n in notes) {
-            val on = (n.startSec.coerceAtLeast(0.0) * TICKS_PER_SEC).roundToLong()
-            var off = (n.endSec.coerceAtLeast(0.0) * TICKS_PER_SEC).roundToLong()
+            val on = (n.startSec.coerceAtLeast(0.0) * ticksPerSec).roundToLong()
+            var off = (n.endSec.coerceAtLeast(0.0) * ticksPerSec).roundToLong()
             if (off <= on) off = on + 1
             events.add(Ev(on, true, n.pitch, n.velocity))
             events.add(Ev(off, false, n.pitch, 0))
@@ -31,7 +31,7 @@ object MidiWriter {
         // Tempo
         writeVlq(track, 0)
         track.write(byteArrayOf(0xFF.toByte(), 0x51, 0x03,
-            (TEMPO_US shr 16 and 0xFF).toByte(), (TEMPO_US shr 8 and 0xFF).toByte(), (TEMPO_US and 0xFF).toByte()))
+            (tempoUs shr 16 and 0xFF).toByte(), (tempoUs shr 8 and 0xFF).toByte(), (tempoUs and 0xFF).toByte()))
         // Time signature 4/4
         writeVlq(track, 0); track.write(byteArrayOf(0xFF.toByte(), 0x58, 0x04, 0x04, 0x02, 0x18, 0x08))
         // Program change: Acoustic Grand Piano

@@ -6,3 +6,4 @@ local.properties
 .DS_Store
 # Downloaded by the build workflow
 app/src/main/assets/nmp.tflite
+app/src/main/assets/onsets_frames_wavinput.tflite
