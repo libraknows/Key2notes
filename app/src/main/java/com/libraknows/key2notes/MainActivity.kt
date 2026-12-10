@@ -20,6 +20,7 @@ import com.libraknows.key2notes.audio.Recorder
 import com.libraknows.key2notes.audio.Resampler
 import com.libraknows.key2notes.databinding.ActivityMainBinding
 import com.libraknows.key2notes.midi.MidiWriter
+import com.libraknows.key2notes.notation.MusicXmlWriter
 import com.libraknows.key2notes.transcribe.BasicPitchEngine
 import com.libraknows.key2notes.transcribe.Engine
 import com.libraknows.key2notes.transcribe.EngineType
@@ -47,6 +48,10 @@ class MainActivity : AppCompatActivity() {
     private var busy = false
 
     private var resultFile: File? = null
+    private var sheetFile: File? = null
+    private var sheetBpm = 120.0
+    private var sheetOffset = 0.0
+    private var resultTitle = ""
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         if (ok) startRecording() else toast("Kailangan ng permiso sa mikropono para mag-record.")
@@ -78,6 +83,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.btnImport.setOnClickListener { pickAudio.launch("audio/*") }
         b.btnPlay.setOnClickListener { togglePlay() }
+        b.btnSheet.setOnClickListener { openSheet() }
         b.btnShare.setOnClickListener { shareMidi() }
         b.btnSave.setOnClickListener { resultFile?.let { saveMidi.launch(it.name) } }
         b.btnRedo.setOnClickListener {
@@ -202,16 +208,29 @@ class MainActivity : AppCompatActivity() {
 
                 stage(getString(R.string.stage_notes))
                 progress(1f)
-                PostProcess.clean(notes, settings, engine.amplitudeIsConfidence) to
-                    audio.size.toDouble() / engine.sampleRate
+                // Clean first, then always snap a copy to the beat for the sheet music.
+                val cleaned = PostProcess.clean(notes, settings.copy(quantize = false), engine.amplitudeIsConfidence).notes
+                val bpm = if (cleaned.size >= 4) PostProcess.estimateTempo(cleaned) else 120.0
+                val sheetNotes = if (cleaned.isNotEmpty()) PostProcess.quantize(cleaned, bpm) else emptyList()
+                val midiNotes = if (settings.quantize) sheetNotes else cleaned
+                val offset = if (settings.quantize || cleaned.isEmpty()) 0.0
+                    else cleaned.minOf { it.startSec } - sheetNotes.minOf { it.startSec }
+                Triple(midiNotes, sheetNotes, bpm to offset) to audio.size.toDouble() / engine.sampleRate
             }
+            val (midiNotes, sheetNotes, tempo) = result
+            val (bpm, offset) = tempo
 
-            val file = withContext(Dispatchers.IO) {
+            withContext(Dispatchers.IO) {
                 val dir = File(filesDir, "midi").apply { mkdirs() }
-                File(dir, safeName(name) + ".mid").apply { writeBytes(MidiWriter.write(result.notes, result.bpm)) }
+                val base = safeName(name)
+                resultFile = File(dir, "$base.mid").apply { writeBytes(MidiWriter.write(midiNotes, bpm)) }
+                sheetFile = if (sheetNotes.isEmpty()) null
+                    else File(dir, "$base.musicxml").apply { writeText(MusicXmlWriter.write(sheetNotes, bpm, name)) }
             }
-            resultFile = file
-            showResult(name, result.notes, seconds, if (settings.quantize) result.bpm else null)
+            sheetBpm = bpm
+            sheetOffset = offset
+            resultTitle = name
+            showResult(name, midiNotes, seconds, bpm)
         } catch (e: Throwable) {
             setIdle()
             b.txtStatus.text = getString(R.string.error_prefix) + " " + (e.message ?: e.javaClass.simpleName)
@@ -246,6 +265,7 @@ class MainActivity : AppCompatActivity() {
         }
         b.txtStatus.text = getString(R.string.done)
         b.btnPlay.isEnabled = notes.isNotEmpty()
+        b.btnSheet.isEnabled = sheetFile != null
         b.btnPlay.text = getString(R.string.play)
     }
 
@@ -269,6 +289,19 @@ class MainActivity : AppCompatActivity() {
         player?.runCatching { stop(); release() }
         player = null
         if (::b.isInitialized) b.btnPlay.text = getString(R.string.play)
+    }
+
+    private fun openSheet() {
+        val xml = sheetFile ?: return
+        val midi = resultFile ?: return
+        stopPlayback()
+        startActivity(Intent(this, SheetActivity::class.java).apply {
+            putExtra(SheetActivity.EXTRA_XML, xml.absolutePath)
+            putExtra(SheetActivity.EXTRA_MIDI, midi.absolutePath)
+            putExtra(SheetActivity.EXTRA_BPM, sheetBpm)
+            putExtra(SheetActivity.EXTRA_OFFSET, sheetOffset)
+            putExtra(SheetActivity.EXTRA_TITLE, resultTitle)
+        })
     }
 
     private fun shareMidi() {

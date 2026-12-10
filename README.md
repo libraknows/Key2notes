@@ -8,8 +8,11 @@ Turn piano recordings into MIDI — fully offline on your phone.
 - Sensitivity slider, overtone "ghost note" removal, and optional beat snapping (tempo detection + 16th-note quantize)
 - Play the MIDI, share it, or save it to your phone
 
+## Phase 2 (current)
+- Sheet music view (treble + bass clef, key and tempo detection) rendered offline with [OpenSheetMusicDisplay](https://github.com/opensheetmusicdisplay/opensheetmusicdisplay) (BSD-3-Clause)
+- Playback cursor that follows the MIDI
+
 ## Coming next
-- Phase 2: sheet music view (treble + bass clef) and playback
 - Phase 3: PDF / MusicXML export and a songbook of saved transcriptions
 
 ## Build

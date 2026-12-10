@@ -209,10 +209,18 @@
                     android:textAppearance="?attr/textAppearanceBodyMedium" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnSheet"
+                    android:layout_width="match_parent"
+                    android:layout_height="64dp"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/view_sheet"
+                    android:textSize="16sp" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnPlay"
+                    style="@style/Widget.Material3.Button.TonalButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
                     android:text="@string/play" />
 
                 <com.google.android.material.button.MaterialButton

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Key2notes</string>
-    <string name="tagline">Gawing MIDI ang piano recording mo — offline.</string>
+    <string name="tagline">Gawing sheet music at MIDI ang piano recording mo — offline.</string>
     <string name="record">Mag-record</string>
     <string name="stop">Ihinto</string>
     <string name="import_audio">Mag-import ng audio</string>
@@ -29,5 +29,8 @@
     <string name="redo">↻ I-convert ulit gamit ang bagong settings</string>
     <string name="result_tempo"> · %1$d BPM</string>
     <string name="stage_loading_model">Binubuksan ang model…</string>
+    <string name="view_sheet">🎼 Tingnan ang sheet music</string>
+    <string name="play_short">▶ I-play</string>
+    <string name="back">← Bumalik</string>
     <string name="tips">Tips: solo piano lang, tahimik na lugar, ilapit ang phone sa piano. Hanggang 6 minuto bawat recording.</string>
 </resources>

@@ -28,6 +28,9 @@ jobs:
             https://storage.googleapis.com/magentadata/models/onsets_frames_transcription/tflite/onsets_frames_wavinput.tflite
           ls -la app/src/main/assets
 
+      - name: Get sheet music renderer (OpenSheetMusicDisplay, BSD-3-Clause)
+        run: bash tools/get_osmd.sh
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
