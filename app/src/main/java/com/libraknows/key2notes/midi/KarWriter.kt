@@ -52,7 +52,7 @@ object KarWriter {
         backing: List<NoteEvent>,
         bpm: Double,
         downbeatSec: Double,
-        drums: Boolean,
+        choice: ArrangeChoice,
         words: List<TimedWord>,
     ): ByteArray {
         val tps = PPQ * bpm / 60.0
@@ -75,22 +75,29 @@ object KarWriter {
             for (w in words) text(tick(w.timeSec), 0x01, w.text)
         })
 
-        fun noteTrack(name: String, channel: Int, program: Int, notes: List<NoteEvent>) = Track().apply {
-            text(0, 0x03, name)
-            event(0, byteArrayOf((0xC0 or channel).toByte(), program.toByte()))
-            for (n in notes) {
-                val on = tick(n.startSec)
-                var off = tick(n.endSec)
-                if (off <= on) off = on + 1
-                note(on, off, channel, n.pitch, n.velocity)
-            }
-        }
-        tracks.add(noteTrack("Piano", 0, 0, backing.filter { it.pitch >= BASS_SPLIT }))
-        tracks.add(noteTrack("Bass", 1, 33, backing.filter { it.pitch < BASS_SPLIT }))
-
-        if (drums && backing.isNotEmpty()) {
+        fun noteTrack(name: String, channel: Int, inst: Instrument, volume: Int, velScale: Float, notes: List<NoteEvent>) {
+            if (inst.program < 0 || notes.isEmpty()) return
             tracks.add(Track().apply {
-                text(0, 0x03, "Drums")
+                text(0, 0x03, "$name (${inst.label})")
+                event(0, byteArrayOf((0xC0 or channel).toByte(), inst.program.toByte()))
+                event(0, byteArrayOf((0xB0 or channel).toByte(), 7, volume.toByte()))
+                for (n in notes) {
+                    val on = tick(n.startSec)
+                    var off = tick(n.endSec)
+                    if (off <= on) off = on + 1
+                    note(on, off, channel, n.pitch, (n.velocity * velScale).toInt().coerceIn(20, 127))
+                }
+            })
+        }
+        val parts = Arranger.split(backing)
+        noteTrack("Bass", 1, Instruments.BASS[choice.bass], 110, 1.1f, parts.bass)
+        noteTrack("Chords", 0, Instruments.CHORDS[choice.chords], 85, 0.9f, parts.chords)
+        noteTrack("Lead", 2, Instruments.LEAD[choice.lead], 80, 0.9f, parts.lead)
+
+        if (choice.drums != DrumStyle.NONE && backing.isNotEmpty()) {
+            tracks.add(Track().apply {
+                text(0, 0x03, "Drums (${choice.drums.label})")
+                event(0, byteArrayOf(0xB9.toByte(), 7, 100))
                 val step = 60.0 / bpm / 4
                 val bar = step * 16
                 val first = backing.minOf { it.startSec }
@@ -98,16 +105,16 @@ object KarWriter {
                 var barStart = downbeatSec
                 while (barStart > first) barStart -= bar
                 while (barStart + bar <= first) barStart += bar
+                var barNo = 0
                 while (barStart < last) {
                     for (i in 0 until 16) {
                         val t = barStart + i * step
                         if (t < first - 0.01 || t > last) continue
                         val on = tick(t); val off = tick(t + step * 0.9)
-                        if (i == 0 || i == 8 || i == 10) note(on, off, 9, 36, 100) // kick
-                        if (i == 4 || i == 12) note(on, off, 9, 38, 92)            // snare
-                        if (i % 2 == 0) note(on, off, 9, 42, if (i % 4 == 0) 72 else 55) // hi-hat
+                        for ((pitch, vel) in DrumPatterns.hits(choice.drums, i, barNo)) note(on, off, 9, pitch, vel)
                     }
                     barStart += bar
+                    barNo++
                 }
             })
         }

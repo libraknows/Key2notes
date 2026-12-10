@@ -39,7 +39,11 @@
     <string name="k_pick">Pumili ng MP3</string>
     <string name="k_no_song">Wala pang napiling kanta.</string>
     <string name="k_reduce">Bawasan ang boses ng kumakanta</string>
-    <string name="k_drums">Magdagdag ng drum beat</string>
+    <string name="k_instruments">Mga instrumento (pumili ng preset o i-custom)</string>
+    <string name="k_bass">Bass</string>
+    <string name="k_chords">Chords</string>
+    <string name="k_lead">Lead / melody</string>
+    <string name="k_drums_label">Drums</string>
     <string name="k_convert">Gawing karaoke tugtog</string>
     <string name="k_step2">2. Lyrics</string>
     <string name="k_lyrics_hint">I-paste ang lyrics (isang linya = isang linya ng kanta; blangkong linya = bagong stanza)</string>

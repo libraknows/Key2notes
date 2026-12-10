@@ -13,7 +13,7 @@ Turn piano recordings into MIDI — fully offline on your phone.
 - Playback cursor that follows the MIDI
 
 ## Karaoke tab
-- Pick an MP3 → backing MIDI (piano + bass, optional drum beat), with optional vocal reduction for stereo files
+- Pick an MP3 → backing MIDI split into bass / chords / lead with your choice of General MIDI instruments and drum style (presets: Banda, Pop, Acoustic, Ballad, Piano lang), with optional vocal reduction for stereo files
 - Paste lyrics and tap-sync each line while the song plays
 - Save / share as a standard karaoke file (.kar)
 

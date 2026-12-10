@@ -16,7 +16,14 @@ import androidx.lifecycle.lifecycleScope
 import com.libraknows.key2notes.audio.AudioDecoder
 import com.libraknows.key2notes.audio.Resampler
 import com.libraknows.key2notes.databinding.PageKaraokeBinding
+import com.google.android.material.chip.Chip
+import com.google.android.material.textfield.MaterialAutoCompleteTextView
+import com.libraknows.key2notes.midi.ArrangeChoice
+import com.libraknows.key2notes.midi.DrumStyle
+import com.libraknows.key2notes.midi.Instrument
+import com.libraknows.key2notes.midi.Instruments
 import com.libraknows.key2notes.midi.KarWriter
+import com.libraknows.key2notes.midi.Presets
 import com.libraknows.key2notes.midi.LyricLine
 import com.libraknows.key2notes.midi.LyricTiming
 import com.libraknows.key2notes.transcribe.Engine
@@ -52,6 +59,9 @@ class KaraokeController(
     private var karFile: File? = null
 
     private val handler = Handler(Looper.getMainLooper())
+    private val prefs = activity.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+    private var choice = Presets.ALL[0].choice
+    private var applyingPreset = false
 
     private val pickSong = activity.registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) setSong(uri)
@@ -76,8 +86,69 @@ class KaraokeController(
         b.btnPreview.setOnClickListener { if (previewPlayer == null) preview() else stopPreview() }
         b.btnKShare.setOnClickListener { share() }
         b.btnKSave.setOnClickListener { if (buildKar()) saveKar.launch(safeName(songName) + ".kar") }
-        b.switchDrums.setOnCheckedChangeListener { _, _ -> karFile = null }
+        setupInstruments()
         updateSyncInfo()
+    }
+
+    // ---------- Instruments ----------
+
+    private fun setupInstruments() {
+        choice = ArrangeChoice(
+            prefs.getInt("k_bass", choice.bass).coerceIn(0, Instruments.BASS.size - 1),
+            prefs.getInt("k_chords", choice.chords).coerceIn(0, Instruments.CHORDS.size - 1),
+            prefs.getInt("k_lead", choice.lead).coerceIn(0, Instruments.LEAD.size - 1),
+            runCatching { DrumStyle.valueOf(prefs.getString("k_drums", null) ?: "") }.getOrDefault(choice.drums),
+        )
+        for ((i, p) in Presets.ALL.withIndex()) {
+            b.presetGroup.addView(Chip(activity).apply {
+                id = View.generateViewId()
+                text = p.label
+                isCheckable = true
+                tag = i
+                setOnClickListener { applyPreset(i) }
+            })
+        }
+        setupDrop(b.dropBass, Instruments.BASS) { choice = choice.copy(bass = it) }
+        setupDrop(b.dropChords, Instruments.CHORDS) { choice = choice.copy(chords = it) }
+        setupDrop(b.dropLead, Instruments.LEAD) { choice = choice.copy(lead = it) }
+        b.dropDrums.setSimpleItems(DrumStyle.values().map { it.label }.toTypedArray())
+        b.dropDrums.setOnItemClickListener { _, _, pos, _ -> choice = choice.copy(drums = DrumStyle.values()[pos]); onChoiceChanged() }
+        showChoice()
+    }
+
+    private fun setupDrop(view: MaterialAutoCompleteTextView, list: List<Instrument>, set: (Int) -> Unit) {
+        view.setSimpleItems(list.map { it.label }.toTypedArray())
+        view.setOnItemClickListener { _, _, pos, _ -> set(pos); onChoiceChanged() }
+    }
+
+    private fun applyPreset(i: Int) {
+        applyingPreset = true
+        choice = Presets.ALL[i].choice
+        showChoice()
+        applyingPreset = false
+        onChoiceChanged()
+    }
+
+    private fun showChoice() {
+        b.dropBass.setText(Instruments.BASS[choice.bass].label, false)
+        b.dropChords.setText(Instruments.CHORDS[choice.chords].label, false)
+        b.dropLead.setText(Instruments.LEAD[choice.lead].label, false)
+        b.dropDrums.setText(choice.drums.label, false)
+        // Check the matching preset chip, if any.
+        val match = Presets.ALL.indexOfFirst { it.choice == choice }
+        for (k in 0 until b.presetGroup.childCount) {
+            val c = b.presetGroup.getChildAt(k) as Chip
+            c.isChecked = c.tag == match
+        }
+    }
+
+    private fun onChoiceChanged() {
+        if (applyingPreset) return
+        karFile = null
+        prefs.edit().putInt("k_bass", choice.bass).putInt("k_chords", choice.chords)
+            .putInt("k_lead", choice.lead).putString("k_drums", choice.drums.name).apply()
+        showChoice()
+        if (previewPlayer != null) { stopPreview(); preview() }
     }
 
     // ---------- Song + backing ----------
@@ -239,7 +310,7 @@ class KaraokeController(
         if (backing.isEmpty()) { toast("Gawin muna ang karaoke tugtog (hakbang 1)."); return false }
         if (karFile != null) return true
         val words = LyricTiming.words(syncedLines(), songDuration)
-        val bytes = KarWriter.write(songName, backing, bpm, downbeat, b.switchDrums.isChecked, words)
+        val bytes = KarWriter.write(songName, backing, bpm, downbeat, choice, words)
         val dir = File(activity.filesDir, "karaoke").apply { mkdirs() }
         karFile = File(dir, safeName(songName) + ".kar").apply { writeBytes(bytes) }
         return true
