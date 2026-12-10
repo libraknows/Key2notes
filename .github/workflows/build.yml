@@ -1,0 +1,51 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Basic Pitch model (Spotify, Apache 2.0)
+        run: |
+          mkdir -p app/src/main/assets
+          curl -fL --retry 3 -o app/src/main/assets/nmp.tflite \
+            https://raw.githubusercontent.com/spotify/basic-pitch/main/basic_pitch/saved_models/icassp_2022/nmp.tflite
+          ls -la app/src/main/assets
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Key2notes-debug
+          path: app/build/outputs/apk/debug/*.apk
+
+      - name: Publish to Releases (easy phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk Key2notes-debug.apk
+          gh release delete debug-latest -y --cleanup-tag || true
+          gh release create debug-latest Key2notes-debug.apk \
+            --prerelease --target "${{ github.sha }}" \
+            --title "Key2notes debug (pinakabago)" \
+            --notes "Build mula sa commit ${{ github.sha }}. I-download ang Key2notes-debug.apk at i-install."

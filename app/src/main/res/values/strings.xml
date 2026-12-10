@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Key2notes</string>
+    <string name="tagline">Gawing MIDI ang piano recording mo — offline.</string>
+    <string name="record">Mag-record</string>
+    <string name="stop">Ihinto</string>
+    <string name="import_audio">Mag-import ng audio</string>
+    <string name="idle_hint">Mag-record ng piano o pumili ng audio file (mp3, wav, m4a…).</string>
+    <string name="recording_hint">Nagre-record… Pindutin ang Ihinto kapag tapos na.</string>
+    <string name="stage_decode">Binabasa ang audio…</string>
+    <string name="stage_resample">Inihahanda ang audio…</string>
+    <string name="stage_model">Pinapakinggan ang mga nota…</string>
+    <string name="stage_notes">Binubuo ang MIDI…</string>
+    <string name="done">Tapos na! ✓</string>
+    <string name="error_prefix">May error:</string>
+    <string name="no_notes">Walang nakitang nota. Subukan ang mas malinaw o mas malakas na recording.</string>
+    <string name="result_info">%1$d nota · %2$s · %3$s hanggang %4$s</string>
+    <string name="play">▶ I-play ang MIDI</string>
+    <string name="stop_play">■ Ihinto ang play</string>
+    <string name="share">I-share</string>
+    <string name="save">I-save</string>
+    <string name="tips">Tips: solo piano lang, tahimik na lugar, ilapit ang phone sa piano. Hanggang 6 minuto bawat recording.</string>
+</resources>

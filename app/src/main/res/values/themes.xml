@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Key2notes" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#5B4BDB</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondaryContainer">#E4DFFF</item>
+        <item name="colorOnSecondaryContainer">#1B1464</item>
+    </style>
+</resources>
